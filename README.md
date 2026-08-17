@@ -9,6 +9,7 @@ analysis runs directly on the loaded IMAGE batch. It does not require After
 Effects, an external video decoder, or a CSV round trip.
 
 ## Features
+<img width="1321" height="884" alt="image" src="https://github.com/user-attachments/assets/8d9271f5-7cd4-4404-bc80-062127bc0ca6" />
 
 - Linearize uneven camera or subject motion with in-memory optical-flow analysis.
 - Preserve intentional static starts and end settles when requested.
@@ -18,6 +19,9 @@ Effects, an external video decoder, or a CSV round trip.
 - Retime audio with the same picture map using synchronized varispeed.
 - Import legacy frame maps from text, JSON, CSV content, or a local CSV path.
 - Run without additional Python packages beyond ComfyUI itself.
+<img width="1821" height="1055" alt="image" src="https://github.com/user-attachments/assets/e35a0d3a-1f90-4510-b26d-f9a9138aedbf" />
+
+<img width="1716" height="940" alt="image" src="https://github.com/user-attachments/assets/e4a211b3-d331-477e-a671-4ba872f07019" />
 
 ## Nodes
 
