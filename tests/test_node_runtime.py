@@ -4,6 +4,7 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
@@ -104,6 +105,35 @@ class NodeRuntimeTests(unittest.TestCase):
         )
         self.assertIn("3 exact positions use untouched source frames", info)
         self.assertIn("2 fractional positions use the dense interpolation batch", info)
+
+    def test_skip_assist_uses_only_the_selected_vfi_midpoints(self):
+        source = self.torch.arange(100.0, 105.0).reshape(5, 1, 1, 1)
+        dense = self.torch.arange(17.0).reshape(17, 1, 1, 1)
+        node = self.package.NODE_CLASS_MAPPINGS["CadenceSkipAssist"]()
+
+        with patch(
+            f"{self.package.__name__}.skip_assist.detect_skipped_transitions",
+            return_value=[1, 2],
+        ):
+            output, fps, info, positions = node.repair(source, 24.0, "standard", dense)
+            with self.assertRaisesRegex(ValueError, "even-multiplier VFI batch"):
+                node.repair(source, 24.0, "standard", dense[:13])
+
+        self.assertEqual(output.flatten().tolist(), [100, 101, 6, 102, 10, 103, 104])
+        self.assertEqual(positions, [0, 1, 1.5, 2, 2.5, 3, 4])
+        self.assertEqual(fps, 24.0)
+        self.assertIn("Inserted 2 via x4 VFI", info)
+
+    def test_skip_assist_returns_original_batch_if_no_gaps(self):
+        source = self.torch.zeros((2, 16, 16, 3))
+        node = self.package.NODE_CLASS_MAPPINGS["CadenceSkipAssist"]()
+
+        output, fps, info, positions = node.repair(source, 25.0, "standard")
+
+        self.assertIs(output, source)
+        self.assertEqual(fps, 25.0)
+        self.assertEqual(positions, [0, 1])
+        self.assertIn("No skips detected", info)
 
     def test_preset_graph_and_apply_nodes(self):
         source = self.torch.arange(0.0, 5.0).reshape(5, 1, 1, 1)

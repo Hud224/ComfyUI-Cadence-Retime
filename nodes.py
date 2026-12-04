@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from .analysis_core import analyze_image_batch, format_analysis_info, format_map_csv
 from .retime_core import RetimeMapError, build_sample_plan, parse_source_positions
+from .skip_assist import CadenceSkipAssist
 from .time_map_core import (
     PRESETS,
     SPEED_PRESETS,
@@ -968,6 +969,7 @@ class CadenceSelfContainedNormalize:
 
 NODE_CLASS_MAPPINGS = {
     "CadenceAnalyze": CadenceAnalyze,
+    "CadenceSkipAssist": CadenceSkipAssist,
     # Legacy workflow ID retained so existing graphs continue to load.
     "CadenceTwixtorStyleRetime": CadenceApplyFrameMap,
     "CadenceSelfContainedNormalize": CadenceSelfContainedNormalize,
@@ -980,6 +982,7 @@ NODE_CLASS_MAPPINGS = {
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "CadenceAnalyze": "Cadence: Analyze Motion",
+    "CadenceSkipAssist": "Cadence: Skip Assist",
     "CadenceTwixtorStyleRetime": "Cadence: Apply Frame Map",
     "CadenceSelfContainedNormalize": "Cadence: Normalize Motion",
     "CadencePresetTimeMap": "Cadence: Retime Preset",

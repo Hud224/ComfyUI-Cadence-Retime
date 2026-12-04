@@ -23,6 +23,7 @@ Effects, an external video decoder, or a CSV round trip.
 
 | Node | Purpose |
 | --- | --- |
+| `Cadence: Skip Assist` | Detect isolated gaps and insert one interpolated frame per gap. |
 | `Cadence: Normalize Motion` | Analyze and normalize a shot in one node. |
 | `Cadence: Analyze Motion` | Build an inspectable and reusable motion map. |
 | `Cadence: Apply Frame Map` | Apply a legacy or externally supplied frame map. |
@@ -47,6 +48,21 @@ subcategories.
 3. Search for `Cadence:` in the node menu.
 
 No separate requirements install is needed.
+
+## Repair isolated skips
+
+Connect an untouched video batch to **Cadence: Skip Assist** and set `source_fps`
+to the clip's rate. Connect `repaired_images` and `output_fps` to Video Combine.
+Skip Assist preserves every source frame and adds one midpoint per detected gap,
+extending the video by one frame per insertion. Use `repair_info` to review the
+insertions and `cadence_map` to inspect or reuse the complete source-frame list.
+
+The node uses OpenCV optical flow at the detected gaps. To use GIMM or another
+VFI model, connect a dense batch made from the same untouched source to
+`motion_interpolated_images`. Use an even interpolation multiplier such as x2
+or x4, which gives an exact midpoint for each transition. Skip Assist keeps the
+original frame batch for all whole-frame positions. Review results around cuts,
+occlusions, and sharp changes in motion.
 
 ## Normalize a shot
 
