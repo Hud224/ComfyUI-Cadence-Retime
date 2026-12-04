@@ -115,7 +115,9 @@ class NodeRuntimeTests(unittest.TestCase):
             f"{self.package.__name__}.skip_assist.detect_skipped_transitions",
             return_value=[1, 2],
         ):
-            output, fps, info, positions = node.repair(source, 24.0, "standard", dense)
+            output, fps, info, positions, retimed_audio = node.repair(
+                source, 24.0, "standard", dense
+            )
             with self.assertRaisesRegex(ValueError, "even-multiplier VFI batch"):
                 node.repair(source, 24.0, "standard", dense[:13])
 
@@ -123,17 +125,88 @@ class NodeRuntimeTests(unittest.TestCase):
         self.assertEqual(positions, [0, 1, 1.5, 2, 2.5, 3, 4])
         self.assertEqual(fps, 24.0)
         self.assertIn("Inserted 2 via x4 VFI", info)
+        self.assertIsNone(retimed_audio)
 
     def test_skip_assist_returns_original_batch_if_no_gaps(self):
         source = self.torch.zeros((2, 16, 16, 3))
+        audio = {"waveform": self.torch.zeros((1, 1, 1280)), "sample_rate": 16000}
         node = self.package.NODE_CLASS_MAPPINGS["CadenceSkipAssist"]()
 
-        output, fps, info, positions = node.repair(source, 25.0, "standard")
+        output, fps, info, positions, retimed_audio = node.repair(
+            source, 25.0, "standard", audio=audio
+        )
 
         self.assertIs(output, source)
         self.assertEqual(fps, 25.0)
         self.assertEqual(positions, [0, 1])
         self.assertIn("No skips detected", info)
+        self.assertIs(retimed_audio, audio)
+
+    def test_skip_assist_audio_matches_video_duration_and_preserves_pitch(self):
+        torch = self.torch
+        source = torch.zeros((72, 1, 1, 1))
+        sample_rate = 16000
+        frequency = 400
+        samples = torch.arange(3 * sample_rate, dtype=torch.float64)
+        tone = torch.sin(samples * (2 * torch.pi * frequency / sample_rate)).float()
+        waveform = torch.stack((tone, -tone)).unsqueeze(0)
+        audio = {"waveform": waveform, "sample_rate": sample_rate, "label": "sync"}
+        node = self.package.NODE_CLASS_MAPPINGS["CadenceSkipAssist"]()
+
+        with patch(
+            f"{self.package.__name__}.skip_assist.detect_skipped_transitions",
+            return_value=[23, 47],
+        ):
+            repaired, fps, info, _, retimed_audio = node.repair(
+                source, 24.0, "standard", audio=audio
+            )
+
+        stretched = retimed_audio["waveform"]
+        self.assertEqual(stretched.shape, (1, 2, round(len(repaired) * sample_rate / fps)))
+        self.assertEqual(retimed_audio["sample_rate"], sample_rate)
+        self.assertEqual(retimed_audio["label"], "sync")
+        self.assertIn("pitch preservation", info)
+        self.assertTrue(torch.equal(
+            stretched[..., :sample_rate // 2], waveform[..., :sample_rate // 2]
+        ))
+        self.assertTrue(torch.equal(
+            stretched[..., -sample_rate // 2:], waveform[..., -sample_rate // 2:]
+        ))
+        self.assertTrue(torch.allclose(stretched[:, 0], -stretched[:, 1]))
+
+        # At the first repair the previous varispeed method would halve the pitch.
+        section = stretched[0, 0, 15600:16400]
+        spectrum = torch.fft.rfft(section * torch.hann_window(len(section)))
+        peak_frequency = int(spectrum.abs().argmax()) * sample_rate / len(section)
+        self.assertAlmostEqual(peak_frequency, frequency, delta=20)
+
+    def test_skip_assist_accepts_a_silent_video_audio_output(self):
+        from collections.abc import Mapping
+
+        class SilentVideoAudio(Mapping):
+            def __getitem__(self, key):
+                raise RuntimeError(
+                    "VHS failed to extract audio from silent.mp4:\n"
+                    "Output file does not contain any stream"
+                )
+
+            def __iter__(self):
+                return iter(("waveform", "sample_rate"))
+
+            def __len__(self):
+                return 2
+
+        node = self.package.NODE_CLASS_MAPPINGS["CadenceSkipAssist"]()
+        source = self.torch.zeros((4, 1, 1, 1))
+        with patch(
+            f"{self.package.__name__}.skip_assist.detect_skipped_transitions", return_value=[1]
+        ):
+            repaired, _, _, _, retimed_audio = node.repair(
+                source, 24.0, "standard", audio=SilentVideoAudio()
+            )
+
+        self.assertEqual(len(repaired), 5)
+        self.assertIsNone(retimed_audio)
 
     def test_preset_graph_and_apply_nodes(self):
         source = self.torch.arange(0.0, 5.0).reshape(5, 1, 1, 1)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .skip_assist_core import detect_skipped_transitions
+from .skip_audio import retime_skip_audio
 
 
 def _flow_midpoint(first, last):
@@ -80,19 +81,33 @@ class CadenceSkipAssist:
                         )
                     },
                 ),
+                "audio": (
+                    "AUDIO",
+                    {
+                        "tooltip": (
+                            "Original audio from the same clip. Stretches short sections "
+                            "around repairs while preserving pitch."
+                        )
+                    },
+                ),
             },
         }
 
-    RETURN_TYPES = ("IMAGE", "FLOAT", "STRING", "CADENCE_MAP")
-    RETURN_NAMES = ("repaired_images", "output_fps", "repair_info", "cadence_map")
+    RETURN_TYPES = ("IMAGE", "FLOAT", "STRING", "CADENCE_MAP", "AUDIO")
+    RETURN_NAMES = (
+        "repaired_images", "output_fps", "repair_info", "cadence_map", "retimed_audio"
+    )
     FUNCTION = "repair"
     CATEGORY = "Cadence Retime"
     DESCRIPTION = (
         "Detect likely one-frame gaps and insert one interpolated midpoint per gap. "
-        "Keeps the source frames in order and plays the repaired clip at the source FPS."
+        "Keeps the source frames in order and plays the repaired clip at the source FPS. "
+        "Optional audio follows the repairs with local, pitch-preserving stretch."
     )
 
-    def repair(self, source_images, source_fps, strength, motion_interpolated_images=None):
+    def repair(
+        self, source_images, source_fps, strength, motion_interpolated_images=None, audio=None
+    ):
         if source_images.ndim != 4 or any(size == 0 for size in source_images.shape):
             raise ValueError("Skip Assist needs a nonempty ComfyUI IMAGE batch.")
 
@@ -104,6 +119,7 @@ class CadenceSkipAssist:
                 float(source_fps),
                 f"No skips detected. Kept {source_count} source frames at {source_fps:g} fps.",
                 [float(index) for index in range(source_count)],
+                audio,
             )
 
         dense = motion_interpolated_images
@@ -150,4 +166,7 @@ class CadenceSkipAssist:
             f"{source_count} to {len(positions)} frames at {source_fps:g} fps. "
             f"Inserted {len(transitions)} via {method} at source positions {midpoints}."
         )
-        return repaired, float(source_fps), info, positions
+        retimed_audio = retime_skip_audio(audio, transitions, source_count, source_fps)
+        if retimed_audio is not None:
+            info += " Audio was stretched locally with pitch preservation."
+        return repaired, float(source_fps), info, positions, retimed_audio

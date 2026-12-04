@@ -61,6 +61,10 @@ Skip Assist preserves every source frame and adds one midpoint per detected gap,
 extending the video by one frame per insertion. Use `repair_info` to review the
 insertions and `cadence_map` to inspect or reuse the complete source-frame list.
 
+For sync sound, connect the original clip's `audio` from Load Video and wire
+`retimed_audio` to Video Combine. Skip Assist stretches short regions around
+insertions with pitch preservation and copies the audio between repairs.
+
 The node uses OpenCV optical flow at the detected gaps. To use GIMM or another
 VFI model, connect a dense batch made from the same untouched source to
 `motion_interpolated_images`. Use an even interpolation multiplier such as x2
